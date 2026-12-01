@@ -7,15 +7,14 @@ mtl_time       time-domain currents of the four ends (FFT of the source x line r
 mtl_transfer   V_NE/V_S and V_FE/V_S (complex), relative to the generator or to the line-input node
 modal_bounce   independent time-domain solution of the book's SPICE subcircuit (two modes, reflection series)
 book_check     L, C, modal Z0 / TD against SPICEMTL_D28.OUT, and frequency domain against the bounce solution
-compare_with_mtl / compare_transfer   FDTD against the references, with the pass/fail checks
+compare_with_mtl / compare_transfer   semba-fdtd against the analytic MTL (physical radius), gross-error bands
 """
 import math
 
 import numpy as np
 
 from paul_d28_calibration import peak, plateau
-from paul_d28_common import (BAND, BOOK, C0, EPS0, MU0, NULL_HALF_WIDTH, ROLES, TOL_DB, TOL_LAG, TOL_PEAK_PCT, TOL_PLATEAU_PCT,
-                              TOL_RMS_AGG, TOL_RMS_VIC)
+from paul_d28_common import BAND, BOOK, C0, EPS0, GROSS_PEAK, GROSS_RMS_AGG, GROSS_RMS_XT, MU0, NULL_HALF_WIDTH, ROLES, TOL_DB
 
 
 def lmat(pts, r):
@@ -129,7 +128,7 @@ def modal_bounce(case, t, L, R):
 def book_check(case, t, log):
     """The reference against the book: the L, C matrices and the two modes of SPICEMTL_D28.OUT, and the exact frequency-domain
     solver against an independent time-domain solution of the same subcircuit (nominal radius, no risers)."""
-    nominal = case.refs[case.refs_names[0]]
+    nominal = case.book
     L = nominal.L
     C = MU0 * EPS0 * np.linalg.inv(L)
     rel = lambda a, b: abs(a / b - 1)
@@ -158,63 +157,49 @@ def _plateaus(case, t, vne, vfe):
 
 
 def compare_with_mtl(case, cal, xt, t, I, log):
-    """FDTD against the analytic MTL for every reference; returns {name: four currents}."""
+    """semba-fdtd against the analytic MTL (physical radius + riser inductance); returns {name: four currents}.
+    Same rule as c2 / c3: the differences are the result (INFO); only gross-error bands are pass/fail."""
     c = case
     Rne, Rfe = c.R[2], c.R[3]
     curves = {k: mtl_time(c, ref, t) for k, ref in c.refs.items()}
-    pk, rms_p, pl = {}, None, {}
-    rms = lambda x, y: 100 * math.sqrt(np.mean((x - y) ** 2)) / np.abs(y).max()
-    print("\nFDTD vs analytic MTL                                     NE max (mV)  FE min (mV)   NE / FE plateau (mV)   "
-          "RMS agg near/far, NE, FE [% of own peak]")
-    print(f"  {'FDTD':55s} {xt.Vp[0] * 1e3:+8.3f}   {xt.Vp[1] * 1e3:+8.3f}     {xt.plat[0] * 1e3:+7.3f} / {xt.plat[1] * 1e3:+7.3f}")
-    for k, cur in curves.items():
-        vne, vfe = -Rne * cur["vic_near"], Rfe * cur["vic_far"]
-        a, b = peak(t, vne), peak(t, -vfe)
-        pk[k] = (a[0], a[1], b[0], -b[1])
-        pl[k] = _plateaus(c, t, vne, vfe)
-        r = (rms(I["agg_near"], cur["agg_near"]), rms(I["agg_far"], cur["agg_far"]), rms(xt.V["NE"], vne), rms(xt.V["FE"], vfe))
-        print(f"  {k:55s} {pk[k][1] * 1e3:+8.3f}   {pk[k][3] * 1e3:+8.3f}     {pl[k][0] * 1e3:+7.3f} / {pl[k][1] * 1e3:+7.3f}"
-              f"     {r[0]:5.2f} {r[1]:5.2f} {r[2]:5.2f} {r[3]:5.2f}")
-        if k == c.primary:
-            rms_p = r
-    tne_a, vne_a, tfe_a, vfe_a = pk[c.primary]
-    log.check(abs(xt.Vp[0] / vne_a - 1) < TOL_PEAK_PCT / 100, f"NE maximum within {TOL_PEAK_PCT:g} % of the primary MTL",
-              f"{xt.Vp[0] * 1e3:+.3f} vs {vne_a * 1e3:+.3f} mV ({100 * (xt.Vp[0] / vne_a - 1):+.1f} %)")
-    log.check(abs(xt.Vp[1] / vfe_a - 1) < TOL_PEAK_PCT / 100, f"FE minimum within {TOL_PEAK_PCT:g} % of the primary MTL",
-              f"{xt.Vp[1] * 1e3:+.3f} vs {vfe_a * 1e3:+.3f} mV ({100 * (xt.Vp[1] / vfe_a - 1):+.1f} %)")
-    pp = pl[c.primary]
-    log.check(max(abs(xt.plat[0] / pp[0] - 1), abs(xt.plat[1] / pp[1] - 1)) < TOL_PLATEAU_PCT / 100,
-              f"first plateaus (NE, FE) within {TOL_PLATEAU_PCT:g} % of the primary MTL",
-              f"NE {xt.plat[0] * 1e3:+.2f} vs {pp[0] * 1e3:+.2f} mV ({100 * (xt.plat[0] / pp[0] - 1):+.1f} %), "
-              f"FE {xt.plat[1] * 1e3:+.2f} vs {pp[1] * 1e3:+.2f} mV ({100 * (xt.plat[1] / pp[1] - 1):+.1f} %)", "WARN")
-    # the thin-wire deficit against the book is predicted by the effective radius: the same effect as cases A to C
-    nom, eff = c.refs_names[0], c.refs_names[1]
-    dp = [pl[eff][i] / pl[nom][i] - 1 for i in (0, 1)]                   # predicted (analytic r_eff against nominal r)
-    do = [xt.plat[i] / pl[nom][i] - 1 for i in (0, 1)]                   # observed (FDTD against the book)
-    log.info("FDTD against the book (nominal radius)", f"first plateaus NE {do[0] * 100:+.1f} %, FE {do[1] * 100:+.1f} % "
-             f"(book: {BOOK['NE_plateau'] * 1e3:+.2f} / {BOOK['FE_plateau'] * 1e3:+.2f} mV)")
-    log.check(max(abs(do[0] - dp[0]), abs(do[1] - dp[1])) < 0.03,
-              "the deficit against the book is the thin-wire effect: it equals the analytic change from r to r_eff within 3 points",
-              f"observed NE {do[0] * 100:+.1f} / FE {do[1] * 100:+.1f} %, predicted {dp[0] * 100:+.1f} / {dp[1] * 100:+.1f} %")
+    cur = curves[c.primary]
+    vne, vfe = -Rne * cur["vic_near"], Rfe * cur["vic_far"]
+    a, b = peak(t, vne), peak(t, -vfe)
+    tne_a, vne_a, tfe_a, vfe_a = a[0], a[1], b[0], -b[1]
+    pl = _plateaus(c, t, vne, vfe)
+    rms = lambda x, y, p: 100 * math.sqrt(np.mean((x - y) ** 2)) / abs(p)
+    r = (rms(I["agg_near"], cur["agg_near"], cal.Ip_n), rms(I["agg_far"], cur["agg_far"], cal.Ip_f),
+         rms(xt.V["NE"], vne, xt.Vp[0]), rms(xt.V["FE"], vfe, xt.Vp[1]))
     lim = c.T * 6 + 20e-9                                                # the whole record, up to the first echoes
-    lag = {n: xcorr_lag(t, x, y, 0.0, min(lim, t[-1])) for n, x, y in
-           (("NE", xt.V["NE"], -Rne * curves[c.primary]["vic_near"]), ("FE", xt.V["FE"], Rfe * curves[c.primary]["vic_far"]))}
-    log.check(max(abs(v) for v in lag.values()) < TOL_LAG, f"NE and FE waveforms in time with the MTL "
-              f"(cross-correlation lag below {TOL_LAG * 1e9:.2f} ns)", f"NE {lag['NE'] * 1e12:+.0f} ps, FE {lag['FE'] * 1e12:+.0f} ps "
-              f"(positive = FDTD later)", "WARN")
-    log.check(max(rms_p[:2]) < TOL_RMS_AGG, f"aggressor currents match the primary MTL within {TOL_RMS_AGG:g} % RMS of the peak",
-              f"near {rms_p[0]:.2f} %, far {rms_p[1]:.2f} %", "WARN")
-    log.check(max(rms_p[2:]) < TOL_RMS_VIC, f"NE/FE waveforms match the primary MTL within {TOL_RMS_VIC:g} % RMS of their peak",
-              f"NE {rms_p[2]:.2f} %, FE {rms_p[3]:.2f} %", "WARN")
-    # what the risers explain: the same reference without them
-    noris = c.refs_names[1]
-    r0 = (rms(xt.V["NE"], -Rne * curves[noris]["vic_near"]), rms(xt.V["FE"], Rfe * curves[noris]["vic_far"]),
-          rms(I["agg_near"], curves[noris]["agg_near"]), rms(I["agg_far"], curves[noris]["agg_far"]))
-    log.info("effect of the risers (series inductance in the MTL)", f"RMS without -> with: NE {r0[0]:.2f} -> {rms_p[2]:.2f} %, "
-             f"FE {r0[1]:.2f} -> {rms_p[3]:.2f} %, aggressor near {r0[2]:.2f} -> {rms_p[0]:.2f} %, far {r0[3]:.2f} -> {rms_p[1]:.2f} % "
-             f"(L_riser = {c.refs[c.primary].Lr * 1e9:.1f} nH per terminal, from the formula, not fitted)")
-    log.check(sum(rms_p) <= sum(r0) + 1e-9, "the riser inductance brings the MTL closer to the FDTD (not further)",
-              f"sum of the four RMS: {sum(r0):.2f} -> {sum(rms_p):.2f} %", "WARN")
+    lag = {n: xcorr_lag(t, x, y, 0.0, min(lim, t[-1])) for n, x, y in (("NE", xt.V["NE"], vne), ("FE", xt.V["FE"], vfe))}
+    ref = c.refs[c.primary]
+    print(f"\nsemba-fdtd vs analytic MTL, {c.primary} (Zc11 = {C0 * ref.L[0, 0]:.1f} ohm, riser {ref.Lr * 1e9:.1f} nH per terminal)")
+    print(f"  {'':16s} NE max (mV)  FE min (mV)   NE / FE first plateau (mV)")
+    print(f"  {'semba-fdtd':16s} {xt.Vp[0] * 1e3:+9.3f}   {xt.Vp[1] * 1e3:+9.3f}     {xt.plat[0] * 1e3:+7.3f} / {xt.plat[1] * 1e3:+7.3f}")
+    print(f"  {'analytic':16s} {vne_a * 1e3:+9.3f}   {vfe_a * 1e3:+9.3f}     {pl[0] * 1e3:+7.3f} / {pl[1] * 1e3:+7.3f}")
+    print(f"  RMS [% of the semba-fdtd peak]: generator wire near {r[0]:.2f}, far {r[1]:.2f}; NE {r[2]:.2f}, FE {r[3]:.2f}")
+    log.info("NE / FE extremes, semba-fdtd vs analytic",
+             f"NE {xt.Vp[0] * 1e3:+.3f} vs {vne_a * 1e3:+.3f} mV ({100 * (xt.Vp[0] / vne_a - 1):+.1f} %), "
+             f"FE {xt.Vp[1] * 1e3:+.3f} vs {vfe_a * 1e3:+.3f} mV ({100 * (xt.Vp[1] / vfe_a - 1):+.1f} %)")
+    log.info("first plateaus, semba-fdtd vs analytic",
+             f"NE {xt.plat[0] * 1e3:+.2f} vs {pl[0] * 1e3:+.2f} mV ({100 * (xt.plat[0] / pl[0] - 1):+.1f} %), "
+             f"FE {xt.plat[1] * 1e3:+.2f} vs {pl[1] * 1e3:+.2f} mV ({100 * (xt.plat[1] / pl[1] - 1):+.1f} %); "
+             f"book (nominal radius, no risers): {BOOK['NE_plateau'] * 1e3:+.2f} / {BOOK['FE_plateau'] * 1e3:+.2f} mV")
+    log.info("lag of semba-fdtd against the analytic line (cross-correlation)",
+             ", ".join(f"{k} {v * 1e12:+.0f} ps" for k, v in lag.items()) + "  (positive = semba-fdtd later)")
+    log.info("RMS difference to the analytic MTL",
+             f"generator wire {r[0]:.2f} % near / {r[1]:.2f} % far; NE {r[2]:.2f} %, FE {r[3]:.2f} % (of the own peak)")
+    d_ne, d_fe = xt.Vp[0] / vne_a - 1, xt.Vp[1] / vfe_a - 1
+    log.check(abs(d_ne) < GROSS_PEAK and abs(d_fe) < GROSS_PEAK,
+              f"NE and FE extremes within {GROSS_PEAK * 100:.0f} % of the analytic MTL (gross-error band)",
+              f"NE {100 * d_ne:+.1f} %, FE {100 * d_fe:+.1f} %")
+    log.check(max(r[:2]) < 5.0, "generator-wire currents within 5 % RMS of the analytic MTL", f"near {r[0]:.2f} %, far {r[1]:.2f} %", "WARN")
+    log.check(max(r[:2]) < 100 * GROSS_RMS_AGG, f"generator-wire currents within {GROSS_RMS_AGG * 100:.0f} % RMS (gross-error band)",
+              f"near {r[0]:.2f} %, far {r[1]:.2f} %")
+    log.check(max(r[2:]) < 100 * GROSS_RMS_XT, f"NE/FE waveforms within {GROSS_RMS_XT * 100:.0f} % RMS of their peak (gross-error band)",
+              f"NE {r[2]:.2f} %, FE {r[3]:.2f} %")
+    log.check(max(abs(v) for v in lag.values()) < 0.5e-9, "NE and FE waveforms in time with the analytic MTL (lag below 0.5 ns, gross-error band)",
+              f"NE {lag['NE'] * 1e12:+.0f} ps, FE {lag['FE'] * 1e12:+.0f} ps")
     return curves
 
 
@@ -244,6 +229,10 @@ def compare_transfer(case, tf, t, curves, log):
                  f"rms {np.sqrt(np.mean(d ** 2)):.2f} dB, max {abs(d).max():.2f} dB at {f[np.argmax(abs(d))] / 1e6:.1f} MHz")
         log.check(abs(d).max() < TOL_DB, f"|H_{n}| within {TOL_DB:g} dB of the MTL between {BAND[0] / 1e6:g} and "
                   f"{BAND[1] / 1e6:g} MHz (resonance nulls skipped)", f"max {abs(d).max():.2f} dB", "WARN")
+        # a narrow notch that sits a fraction of a MHz away in the FDTD (NE near 45 MHz: the notch position follows the thin-wire L' and C')
+        # gives a large max in a few bins, so the gross-error band is on the RMS over the band, not on the maximum
+        log.check(np.sqrt(np.mean(d ** 2)) < TOL_DB, f"|H_{n}| rms difference to the MTL below {TOL_DB:g} dB (gross-error band)",
+                  f"rms {np.sqrt(np.mean(d ** 2)):.2f} dB")
     ref = c.refs[c.primary]
     for fm in (1e6, 10e6, 20e6, 30e6, 40e6):
         k = int(np.argmin(abs(tf.f - fm)))

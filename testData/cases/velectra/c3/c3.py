@@ -6,8 +6,8 @@
 # found them again with two wires. So three curves are compared, nothing else: semba-fdtd with the terminals exactly as they are
 # in the JSON, the analytic MTL of the wire pair inside the cylinder with the PHYSICAL radius (no fitted r_eff), and the case B
 # FDTD result. The main test is the change B -> C against the analytic change: the model offset cancels in it.
-# Geometry (dx = 5 mm): the wires of case B (j = 11, 70 mm apart, L = 2 m) in a grid of 168 x 168 x 400 cells that holds the
-# cylinder (wall at j = 4 under the wires, h = 35 mm), PML on x and y (physically irrelevant behind the closed shell).
+# Geometry (dx = 5 mm): the wires of case B (j = 24, i = 74 and 94, 100 mm apart, L = 2 m) in a grid of 168 x 168 x 400 cells that holds the
+# cylinder (wall at j = 5 under the wires after the staircase, h_mesh = 95 mm; h = 100 mm from the bottom of the cylinder), PML on x and y (physically irrelevant behind the closed shell).
 #
 # This file only orchestrates; each step lives in its own module (same folder):
 #   c3_common.py         constants, PASS/WARN/FAIL log, file search, repository paths, B -> C limits
@@ -24,7 +24,9 @@
 #
 # One copy of the code, one subfolder per case (each holds its c3.fdtd.json, the .exc file and the results of its runs):
 #   50ohm/   the real experiment: 50 ohm on the four ends, 300 ns window; compared with c2/50ohm
-#   matched/ 290.80 ohm (Zc of one wire inside the cylinder, physical radius) on the four ends, ~40 ns window: no ring-down;
+#   h100/50ohm/, h100/matched/ are the CURRENT cases (h = 100 mm, s = 100 mm): C3_CASE=h100/50ohm python c3.py; 50ohm/ and matched/ are
+#   the first revision (h = 35 mm, s = 70 mm), kept as results, c3_common.EXPECTED no longer matches them.
+#   matched/ 290.80 ohm at 35 mm, 349.1 ohm at 100 mm (Zc of one wire inside the cylinder, physical radius) on the four ends, ~40 ns window: no ring-down;
 #            compared with c2/matched
 # Boundaries are always PML. Choose the case with C3_CASE (subfolder name or a path; default 50ohm): C3_CASE=matched python c3.py
 # Usage (from anywhere, or cell by cell in VS Code):
@@ -32,7 +34,7 @@
 #   python c3.py --no-run   check the input and analyse the results of a run already made
 # In the interactive window (VS Code / Jupyter): set os.environ["C3_NO_RUN"] = "1" before cell 1, or simply do not run
 # cell 2; `solver` stays None and the probes are read from the .dat files of the case folder.
-# Needs for the B -> C cell: the c2 results of the same case, in ../c2/<case>/ (c2_results.npz for 50ohm, c2_results_matched.npz
+# Needs for the B -> C cell: the c2 results of the same case, in ../c2/<case>/ (same sub-path, e.g. c3/h100/50ohm -> c2/h100/50ohm; c2_results.npz for 50ohm, c2_results_matched.npz
 # for matched) or the file named by C2_RESULTS.
 # Environment: SEMBA_EXE (path of semba-fdtd), REPO_ROOT (default: nearest parent folder with src_pyWrapper),
 # C3_NO_RUN=1 (same as --no-run), C3_MCELLS_PER_S (speed for the a-priori time estimate; else the last Report.txt).

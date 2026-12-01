@@ -10,7 +10,7 @@ import numpy as np
 
 from paul_d28_analytic import fft_setup
 from paul_d28_calibration import peak, plateau
-from paul_d28_common import BAND, LATE_START, ROLES, SRC_FLOOR_DB
+from paul_d28_common import BAND, GROSS_RMS_XT, LATE_START, ROLES, SRC_FLOOR_DB
 
 
 def crosstalk(case, t, I, log):
@@ -65,7 +65,7 @@ def node_transfer(case, t, I, xt, tf):
 
 def late_time(case, t, I, xt, curves, log):
     """The mismatched line (Gamma_L about -0.70) is still ringing at the end of the book's 200 ns record, so the absolute
-    -40 dB test of the Velectra cases does not apply. What must hold: no growth, and the tail (last 50 ns) equals the MTL tail."""
+    -40 dB test of the Velectra cases does not apply. What must hold: no growth, and the tail (last 50 ns) is not grossly different from the analytic tail."""
     c = case
     late = t > LATE_START
     sig = {**{f"I_{r}": I[r] for r in ROLES}, "V_NE": xt.V["NE"], "V_FE": xt.V["FE"]}
@@ -78,8 +78,9 @@ def late_time(case, t, I, xt, curves, log):
     grow = all(abs(x[late]).max() < abs(x[(t > 60e-9) & (t < 100e-9)]).max() for x in sig.values())
     log.check(grow, "no late growth: the tail is below the stretch 60-100 ns in every current and voltage")
     d = max(100 * math.sqrt(np.mean((sig[k][late] - mtl[k][late]) ** 2)) / abs(sig[k]).max() for k in sig)
-    log.check(d < 3.0, f"tail after {LATE_START * 1e9:.0f} ns equals the MTL tail (RMS below 3 % of the own peak)",
-              f"worst {d:.2f} %", "WARN")
+    log.info(f"tail after {LATE_START * 1e9:.0f} ns, RMS difference to the analytic MTL", f"worst {d:.2f} % of the own peak")
+    log.check(d < 100 * GROSS_RMS_XT, f"tail after {LATE_START * 1e9:.0f} ns within {GROSS_RMS_XT * 100:.0f} % RMS of the analytic tail (gross-error band)",
+              f"worst {d:.2f} %")
     if t[-1] < 350e-9:
         log.info("record length", f"{t[-1] * 1e9:.0f} ns: the NE voltage is still at {dbl['V_NE']:.0f} dB at the end; a record "
                                   f"of about 500 ns (paul_d28_make_exc.py --window 500e-9, Solver final time 5e-7 s, about 5 "

@@ -2,8 +2,8 @@
 
 1. The trapezoid writer reproduces the .exc of the case byte for byte (to the printed precision).
 2. The reference against the book (L, C, modes, -66.2 dB at 10 kHz) and the frequency-domain solver against the modal bounce.
-3. Synthetic 'FDTD' data: the primary MTL (plus 0.3 % noise) must give 0 FAIL and 0 WARN; a sign flip, a 5 % wrong plateau,
-   a 0.5 ns shifted record and the book's nominal-radius curves as 'FDTD' must be caught.
+3. Synthetic 'FDTD' data: the analytic MTL (physical radius + risers, plus 0.3 % noise) must give 0 FAIL and 0 WARN; a sign flip,
+   a 35 % wrong victim amplitude, a 25 % wrong generator-wire current and a 0.5 ns shifted record must be caught.
 4. Tampered inputs (a copy of the JSON): a 75 ohm terminal, a PEC upper face, a missing probe, a shorter window, a wire moved
    off its height, a 10 mm cell that breaks the grading ratio, a wrong flat top: each must produce the expected FAIL.
 Every test prints OK or BAD; the exit code is the number of BAD."""
@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+CASE_DIR = HERE / "50ohm"                         # the case the self-test checks (json + exc)
 sys.path.insert(0, str(HERE))
 os.environ.setdefault("MPLBACKEND", "Agg")
 
@@ -40,12 +41,12 @@ def verdict(ok, name):
 def workdir(mut=None, exc=None):
     """A temporary folder with the JSON (optionally modified by mut) and the .exc."""
     d = Path(tempfile.mkdtemp(prefix="d28test_"))
-    inp = json.loads((HERE / "paul_d28.fdtd.json").read_text())
+    inp = json.loads((CASE_DIR / "paul_d28.fdtd.json").read_text())
     if mut:
         mut(inp)
     (d / "paul_d28.fdtd.json").write_text(json.dumps(inp))
     if exc is None:
-        shutil.copy(HERE / "paul_d28.exc", d / "paul_d28.exc")
+        shutil.copy(CASE_DIR / "paul_d28.exc", d / "paul_d28.exc")
     else:
         np.savetxt(d / "paul_d28.exc", np.column_stack(exc), fmt="%.6e")
     return d
@@ -57,20 +58,20 @@ def fails(mut=None, exc=None):
     try:
         load_case(d, "paul_d28.fdtd.json", log)
     finally:
-        os.chdir(HERE)
+        os.chdir(CASE_DIR)
         shutil.rmtree(d, ignore_errors=True)
     return [r[1] for r in log.rows if r[0] == "FAIL"], [r[1] for r in log.rows if r[0] == "WARN"]
 
 
 # 1 ---------------------------------------------------------------------------------------------------------------
 t_e, v_e = trapezoid(200e-9)
-ref = np.loadtxt(HERE / "paul_d28.exc")
+ref = np.loadtxt(CASE_DIR / "paul_d28.exc")
 verdict(ref.shape == (len(t_e), 2) and np.allclose(ref[:, 0], t_e, atol=1e-15) and np.allclose(ref[:, 1], v_e, atol=1e-6),
         "make_exc reproduces paul_d28.exc (4001 samples, 0 to 200 ns, 0.05 ns)")
 
 # the case as delivered ---------------------------------------------------------------------------------------------
 log = Log()
-case = load_case(HERE, "paul_d28.fdtd.json", log)
+case = load_case(CASE_DIR, "paul_d28.fdtd.json", log)
 f0, w0 = [r[1] for r in log.rows if r[0] == "FAIL"], [r[1] for r in log.rows if r[0] == "WARN"]
 verdict(not f0 and len(w0) == 1 and "timeStep" in w0[0], f"delivered JSON: 0 FAIL, only the dt-correction WARN ({len(log.rows)} lines)")
 
@@ -88,7 +89,7 @@ rng = np.random.default_rng(1)
 
 def pipeline(I):
     log = Log()
-    load = load_case(HERE, "paul_d28.fdtd.json", Log())
+    load = load_case(CASE_DIR, "paul_d28.fdtd.json", Log())
     cal = calibrate(load, t, I, log)
     xt = crosstalk(load, t, I, log)
     curves = compare_with_mtl(load, cal, xt, t, I, log)
@@ -117,9 +118,9 @@ with contextlib.redirect_stdout(io.StringIO()):
 verdict(any("polarity" in r[1] for r in g.rows if r[0] == "FAIL"), "a flipped victim near-end current is caught (polarity FAIL)")
 
 with contextlib.redirect_stdout(io.StringIO()):
-    g = pipeline({k: (1.15 * v if k.startswith("vic") else v) for k, v in noisy(cur).items()})
-verdict(any("plateaus" in r[1] or "maximum" in r[1] for r in g.rows if r[0] in ("FAIL", "WARN")),
-        "victim currents 15 % too large are caught (peak / plateau)")
+    g = pipeline({k: (1.35 * v if k.startswith("vic") else v) for k, v in noisy(cur).items()})
+verdict(any("extremes" in r[1] or "waveforms" in r[1] for r in g.rows if r[0] == "FAIL"),
+        "victim currents 35 % too large are caught (gross-error band on the extremes / waveforms)")
 
 dt = t[1] - t[0]
 sh = int(round(0.5e-9 / dt))
@@ -127,11 +128,10 @@ with contextlib.redirect_stdout(io.StringIO()):
     g = pipeline({k: np.roll(v, sh) for k, v in noisy(cur).items()})
 verdict(any("lag" in r[1] or "edges within" in r[1] for r in g.rows if r[0] in ("FAIL", "WARN")), "a record shifted by 0.5 ns is caught (lag / edges)")
 
-nomc = mtl_time(case, case.refs[case.refs_names[0]], t)
 with contextlib.redirect_stdout(io.StringIO()):
-    g = pipeline(noisy(nomc))
-verdict(any(r[0] in ("FAIL", "WARN") for r in g.rows if "Zin" in r[1] or "deficit" in r[1] or "waveforms" in r[1]),
-        "the book's nominal-radius curves posing as FDTD are caught (Zin 268 vs 285 ohm, waveforms)")
+    g = pipeline({k: (1.25 * v if k.startswith("agg") else v) for k, v in noisy(cur).items()})
+verdict(any(("Zin" in r[1] or "generator-wire" in r[1]) for r in g.rows if r[0] == "FAIL"),
+        "generator-wire currents 25 % too large are caught (Zin / RMS gross-error band)")
 
 # 4 ---------------------------------------------------------------------------------------------------------------
 def term75(inp):

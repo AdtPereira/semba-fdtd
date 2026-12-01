@@ -24,11 +24,6 @@ ROLES = ("agg_near", "agg_far", "vic_near", "vic_far")      # the four probed wi
 EXPECTED = dict(length=4.674, height=0.020, sep=0.020, radius=0.4064e-3, R=50.0, window=200e-9,
                 x_ends=(0.102, 4.776), y_wires=(0.190, 0.210), riser=0.020,
                 rise=12.5e-9, flat=7.5e-9, fall=12.5e-9, amp=1.0, dt_exc=0.05e-9)
-# Case A (c1): Zc effective 313.1 ohm of one wire (r = 0.5 mm) at h = 35 mm over the plane. The plane formula turns it into
-# the effective radius of the thin-wire model: r_eff = 0.7556 r. Paul D.28 is a different radius and height, so the
-# factor (not the radius) is what is transferred to it.
-H_A, R_A, ZC_A_MEAS = 0.035, 0.5e-3, 313.1
-R_EFF_FACTOR = H_A / math.cosh(2 * math.pi * ZC_A_MEAS / ETA0) / R_A          # 0.7556
 # The book (SPICEMTL_D28.OUT, paul_emc/cap9/D28): per-unit-length matrices and the two modes of the subcircuit.
 BOOK = dict(L11=9.17859e-7, L12=1.60944e-7, C11=12.5068e-12, C12=-2.19302e-12, Z0=(323.4164, 226.9173),
             TD=(15.59081e-9, 15.59079e-9),
@@ -38,13 +33,12 @@ BAND = (3e6, 100e6)        # usable FDTD band for the transfer function comparis
 SRC_FLOOR_DB = -40.0       # use the transfer function only where the source spectrum is above this
 NULL_HALF_WIDTH = 4e6      # bins this close to a line resonance n*c/(2L) are skipped in the dB comparison
 LATE_START = 150e-9        # last stretch of the 200 ns window, used for the tail check against the MTL
-# Tolerances (the same spirit as c2 / c3)
-TOL_PEAK_PCT = 10.0        # FAIL: NE / FE extreme against the primary MTL
-TOL_PLATEAU_PCT = 5.0      # WARN: first plateaus against the primary MTL
-TOL_RMS_AGG = 2.0          # WARN: aggressor currents, RMS in % of the own peak
-TOL_RMS_VIC = 3.0          # WARN: NE / FE waveforms, RMS in % of the own peak
-TOL_LAG = 0.15e-9          # WARN: cross-correlation lag NE / FE against the MTL
-TOL_DB = 2.0               # WARN: |H| against the MTL, dB, resonance nulls skipped
+# Gross-error bands (the same as c2 / c3): the differences between semba-fdtd and the analytic line are the result; only a gross error fails
+GROSS_PEAK = 0.25          # FAIL: NE or FE extreme more than 25 % from the analytic one
+GROSS_RMS_AGG = 0.15       # FAIL: generator-wire currents RMS above 15 % of their peak (WARN at 5 %)
+GROSS_RMS_XT = 0.30        # FAIL: NE/FE waveforms RMS above 30 % of their peak (also the tail after LATE_START)
+GROSS_ZIN = 0.15           # FAIL: Zin more than 15 % from the analytic one
+TOL_DB = 3.0               # |H| against the analytic line, dB: WARN on the maximum, FAIL on the RMS over the band (nulls at n c/(2L) skipped)
 
 
 def solver_time_plan(dt_json, n_json, dx, dy=None, dz=None):

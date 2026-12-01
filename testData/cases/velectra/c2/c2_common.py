@@ -14,9 +14,10 @@ trapz = getattr(np, "trapezoid", None) or np.trapz
 
 ROLES = ("agg_near", "agg_far", "vic_near", "vic_far")      # the four probed wire ends
 # What every case folder shares; height, grid, terminals and window come from each JSON (deviations are reported, not fatal).
-# Geometry of case B: h = 35 mm (wires at j = 11, plane at j = 4, 7 cells apart), s = 70 mm, L = 2 m, r = 0.5 mm, dx = 5 mm,
-# box 168 x 88 x 400 cells with a PML on x and y (the same grid and wire cells as c1/h35, so B is A plus a second wire).
-EXPECTED = dict(height=0.035, length=2.0, radius=0.5e-3, dx=5e-3, cells=[168, 88, 400], sep=0.070)
+# Geometry of case B (revision of 2026-11-25): h = 100 mm (wires at j = 24, plane at j = 4, 20 cells apart), s = 100 mm (i = 74 and 94,
+# x = -50 and +50 mm), L = 2 m, r = 0.5 mm, dx = 5 mm, box 168 x 88 x 400 cells with a PML on x and y (the same grid and wire cell of
+# the aggressor as c1/h100, so B is A plus a second wire). The earlier h = 35 mm / s = 70 mm runs (i = 77 and 91, j = 11) stay in 50ohm/ and matched/.
+EXPECTED = dict(height=0.100, length=2.0, radius=0.5e-3, dx=5e-3, cells=[168, 88, 400], sep=0.100)
 WINDOW_MISMATCHED = 300e-9 # window of the 50 ohm case (tutorial): the mismatch (Zc ~ 300 ohm against 50 ohm) rings for ~150 ns
 BAND = (3e6, 100e6)        # usable FDTD band for the transfer function comparison (tutorial, section 1.3)
 SRC_FLOOR_DB = -40.0       # use the transfer function only where the source spectrum is above this

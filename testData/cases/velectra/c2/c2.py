@@ -5,8 +5,8 @@
 # about +6 % of L' at 35 mm) do not come from the boundary or from a radius change. Two curves are compared, nothing else:
 # semba-fdtd with the terminals exactly as they are in the JSON, and the analytic MTL with the PHYSICAL radius of the wires
 # (no fitted r_eff). The differences are the result; only gross-error bands are pass/fail.
-# Geometry (dx = 5 mm): two 0.5 mm wires, h = 35 mm above a PEC plane, s = 70 mm apart, L = 2 m (the grid and the wire cells
-# of c1/h35 plus a second wire), 1 V gaussian generator (sigma = 2.5 ns, t0 = 15 ns) in series with the aggressor near-end
+# Geometry (dx = 5 mm): two 0.5 mm wires, h = 100 mm above a PEC plane, s = 100 mm apart, L = 2 m (the grid and the aggressor cells
+# of c1/h100 plus a second wire; the h = 35 mm / s = 70 mm runs of the first revision are in 50ohm/ and matched/), 1 V gaussian generator (sigma = 2.5 ns, t0 = 15 ns) in series with the aggressor near-end
 # terminal (= R_S), the same terminal on the other three ends, PML on x and y.
 #
 # This file only orchestrates; each step lives in its own module (same folder):
@@ -21,8 +21,10 @@
 #   c2_plots.py          two figures, two vertical panels each: c2_time.png (I, V) and c2_db.png (transfer function, ring-down)
 #
 # One copy of the code, one subfolder per case (each holds its c2.fdtd.json, the .exc file and the results of its runs):
+#   h100/50ohm/, h100/matched/  CURRENT geometry (h = 100 mm, s = 100 mm): C2_CASE=h100/50ohm python c2.py
+#   50ohm/, matched/            first revision (h = 35 mm, s = 70 mm), kept as results; c2_common.EXPECTED no longer matches them
 #   50ohm/   the real experiment: 50 ohm on the four ends, 300 ns window (the mismatch Zc ~ 300 ohm against 50 ohm rings ~150 ns)
-#   matched/ the same wires and grid with 296.29 ohm (Zc of the physical radius) on the four ends, ~40 ns window: no ring-down,
+#   matched/ the same wires and grid with Zc of the physical radius on the four ends (296.29 ohm at 35 mm, 359.24 ohm at 100 mm), ~40 ns window: no ring-down,
 #            so the coupling between the wires (l12) is seen without the mismatch
 # Boundaries are always PML. Choose the case with C2_CASE (subfolder name or a path; default 50ohm): C2_CASE=matched python c2.py
 # Usage (from anywhere, or cell by cell in VS Code):

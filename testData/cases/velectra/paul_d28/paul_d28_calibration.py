@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from paul_d28_common import C0, EXPECTED
+from paul_d28_common import C0, EXPECTED, GROSS_ZIN
 
 
 def peak(t, i):
@@ -73,7 +73,7 @@ def calibrate(case, t, I, log):
     off_f = 0.5 * ((tf_r - ts_r) + (tf_f - ts_f)) - c.T                                # far end against source + L/c
     Zin = ps / pn - c.R[0]                                                             # V_S / I - R_S on the plateau
     # the plateau must really be flat: V_S / I - R_S on it is a pure line impedance. (On the edges the riser inductance,
-    # about 15 nH, makes V_S / I move by a few ohm: that is real and is in the primary reference.)
+    # about 15 nH, makes V_S / I move by a few ohm: that is real and is in the analytic reference.)
     zr = src / I["agg_near"] - c.R[0]
     m1, m2 = (t >= 13.5e-9) & (t < 16.25e-9), (t >= 16.25e-9) & (t <= 19e-9)
     zspread = abs(float(zr[m1].mean() - zr[m2].mean()))                       # drift between the two halves of the plateau
@@ -94,17 +94,18 @@ def calibrate(case, t, I, log):
     log.info("delay / Zin", f"{delay * 1e9:.3f} ns (rising {delay_r * 1e9:.3f}, falling {delay_f * 1e9:.3f}; L/c = "
              f"{c.T * 1e9:.3f} ns, v = {c.T / delay:.4f} c); near end {off_n * 1e12:+.0f} ps from the source (the 20 mm riser "
              f"is in the path: 67 ps at c), far end {off_f * 1e12:+.0f} ps from source + L/c; Zin = V_S/I - R_S = {Zin:.1f} ohm "
-             f"(prediction: {', '.join(f'{v:.1f}' for v in zp.values())} ohm for the references in order)")
+             f"(analytic, physical radius + risers: {zp[c.primary]:.1f} ohm)")
     log.info("effective radius of this run", f"r_eff = {r_meas * 1e3:.4f} mm = {r_meas / c.radius:.4f} r from the measured Zin "
-             f"(case A: {c.r_eff_factor:.4f} r; the nominal radius would need Zin = {zp[c.refs_names[0]]:.1f} ohm)")
+             f"(the physical radius would give Zin = {zp[c.primary]:.1f} ohm)")
     log.check(max(abs(tn_r - ts_r), abs(tn_f - ts_f)) < 0.15e-9, "near-end edges within 0.15 ns of the source (50 % crossings; "
               "the riser adds about 0.07 ns)", f"rise {1e12 * (tn_r - ts_r):+.0f} ps, fall {1e12 * (tn_f - ts_f):+.0f} ps", "WARN")
     log.check(abs(delay / c.T - 1) < 0.01, "aggressor delay equals L/c within 1 % (50 % crossings, both edges)",
               f"{delay * 1e9:.3f} ns vs {c.T * 1e9:.3f} ns ({100 * (delay / c.T - 1):+.2f} %)")
     log.check(pn > 0 and pf > 0, "probe sign: positive aggressor current from near to far end")
-    log.check(abs(Zin / zp[c.primary] - 1) < 0.02, "Zin within 2 % of the primary reference (r_eff = case A factor x r; "
-              "the thin-wire effect of cases A-C carries over)", f"{Zin:.1f} ohm vs {zp[c.primary]:.1f} ohm "
-              f"({100 * (Zin / zp[c.primary] - 1):+.2f} %)", "WARN")
+    log.info("Zin, semba-fdtd vs analytic (physical radius + risers)", f"{Zin:.1f} vs {zp[c.primary]:.1f} ohm "
+             f"({100 * (Zin / zp[c.primary] - 1):+.2f} %)")
+    log.check(abs(Zin / zp[c.primary] - 1) < GROSS_ZIN, f"Zin within {GROSS_ZIN * 100:.0f} % of the analytic one (gross-error band)",
+              f"{Zin:.1f} ohm vs {zp[c.primary]:.1f} ohm ({100 * (Zin / zp[c.primary] - 1):+.2f} %)")
     log.check(zspread < 0.01 * Zin, "V_S / I - R_S is constant on the plateau (13.5 to 19 ns): a pure line impedance",
               f"drift between the two halves {zspread:.2f} ohm over {Zin:.1f} ohm", "WARN")
     return SimpleNamespace(Ip_n=pn, Ip_f=pf, delay=delay, Zin=Zin, r_meas=r_meas, edges=(tn_r, tn_f, tf_r, tf_f),

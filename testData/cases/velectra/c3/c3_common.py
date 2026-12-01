@@ -16,19 +16,22 @@ trapz = getattr(np, "trapezoid", None) or np.trapz
 
 ROLES = ("agg_near", "agg_far", "vic_near", "vic_far")      # the four probed wire ends
 # What every case folder shares; height, grid, terminals and window come from each JSON (deviations are reported, not fatal).
-# Geometry of case C: the wires of case B (same indices, h = 35 mm over the wall at j = 4, s = 70 mm, L = 2 m, r = 0.5 mm, dx = 5 mm)
-# in a grid of 168 x 168 x 400 cells (origin -0.42, -0.42, 0) that holds the closed PEC cylinder of radius 400 mm; PML on x and y
-# (physically irrelevant behind the closed shell, kept for the convention of c1 and c2).
-EXPECTED = dict(height=0.035, length=2.0, radius=0.5e-3, dx=5e-3, cells=[168, 168, 400], sep=0.070,
-                origin=[-0.42, -0.42, 0.0], cyl_R=0.400, wall_j=4,
-                idx_agg=([77, 11, 0], [77, 11, 400]), idx_vic=([91, 11, 0], [91, 11, 400]))
+# Geometry of case C (revision of 2026-11-25): the wires of case B (same indices: i = 74 and 94, j = 24, so s = 100 mm, L = 2 m, r = 0.5 mm,
+# dx = 5 mm) with h = 100 mm counted from the bottom of the cylinder (j = 4, y = -400 mm = the plane of case B), in a grid of 168 x 168 x 400
+# cells (origin -0.42, -0.42, 0) that holds the closed PEC cylinder of radius 400 mm; PML on x and y (physically irrelevant behind the
+# closed shell, kept for the convention of c1 and c2). At x = +-50 mm the true circle is at y = -396.9 mm (j = 4.6), so the staircase puts the
+# wall at j = 5 under both wires: h_mesh = 95 mm (1.9 mm closer than the circle). The analytic reference uses the true circle; the
+# difference is a staircase effect of the mesh, not physics.
+EXPECTED = dict(height=0.100, height_mesh=0.095, length=2.0, radius=0.5e-3, dx=5e-3, cells=[168, 168, 400], sep=0.100,
+                origin=[-0.42, -0.42, 0.0], cyl_R=0.400, wall_j=4, wall_j_wires=5,
+                idx_agg=([74, 24, 0], [74, 24, 400]), idx_vic=([94, 24, 0], [94, 24, 400]))
 WINDOW_MISMATCHED = 300e-9 # window of the 50 ohm case (tutorial): the mismatch (Zc ~ 300 ohm against 50 ohm) rings for ~150 ns
 BAND = (3e6, 100e6)        # usable FDTD band for the transfer function comparison (tutorial, section 1.3)
 SRC_FLOOR_DB = -40.0       # use the transfer function only where the source spectrum is above this
 NULL_HALF_WIDTH = 4e6      # bins this close to a line resonance n*c/(2L) are skipped in the dB comparison
 LATE_START = 175e-9        # 50 ohm case: the echo of the mismatched line was below -40 dB after about 150 to 160 ns (Mur run)
 MATCH_TOL = 0.02           # terminals within 2 % of the analytic Zc of the physical radius count as matched
-H_PLANE = 0.035            # height of the wires over the plane of case B (the plane the cylinder replaces)
+H_PLANE = 0.100            # height of the wires over the plane of case B (the plane the cylinder replaces)
 # B -> C: the change of the FDTD peaks and of |H| against the change of the analytic line (the offset of the thin-wire model, the
 # same in B and C, cancels in this difference). 'A few percent' of the tutorial (5.2) is taken as a WARN limit, not a fail.
 BC_WARN_PCT = 3.0          # WARN: B -> C change of a peak differs from the analytic change by more than this many points

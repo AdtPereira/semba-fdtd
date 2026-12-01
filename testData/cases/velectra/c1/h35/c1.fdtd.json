@@ -40,32 +40,8 @@
       "type": "wire"
     },
     {
-      "name": "Terminal50ohm",
+      "name": "Terminal296ohm",
       "id": 3,
-      "type": "terminal",
-      "terminations": [
-        {
-          "type": "series",
-          "resistance": 50.0,
-          "capacitance": 1e+22
-        }
-      ]
-    },
-    {
-      "name": "Terminal296ohm",
-      "id": 4,
-      "type": "terminal",
-      "terminations": [
-        {
-          "type": "series",
-          "resistance": 296.0,
-          "capacitance": 1e+22
-        }
-      ]
-    },
-    {
-      "name": "Terminal296ohm",
-      "id": 5,
       "type": "terminal",
       "terminations": [
         {
@@ -86,8 +62,8 @@
     {
       "name": "Cable1",
       "materialId": 2,
-      "initialTerminalId": 5,
-      "endTerminalId": 5,
+      "initialTerminalId": 3,
+      "endTerminalId": 3,
       "type": "cable",
       "elementIds": [
         1

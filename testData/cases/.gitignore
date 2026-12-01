@@ -14,6 +14,7 @@ fort.17
 *.npz
 *.FCStd
 *.FCBak
+*.exc
 spinit
 *.png
 *.csv

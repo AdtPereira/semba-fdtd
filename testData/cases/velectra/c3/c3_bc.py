@@ -27,7 +27,11 @@ def find_b(here, case):
     if env and Path(env).is_file():
         return Path(env)
     here, name = Path(here), B_RESULTS[case.matched]
-    for root in (here.parent / "c2" / case.name, here / "c2" / case.name, case.WORK):
+    try:                                   # c3/h100/50ohm -> c2/h100/50ohm (a case folder inside a sub-folder keeps its path)
+        rel = Path(case.WORK).resolve().relative_to(here.resolve())
+    except ValueError:
+        rel = Path(case.name)
+    for root in (here.parent / "c2" / rel, here / "c2" / rel, case.WORK):
         if root.is_dir():
             f = find_file(root, name)
             if f is not None:
@@ -40,7 +44,7 @@ def load_b(here, case, log):
     f = find_b(here, case)
     if f is None:
         log.check(False, f"case B results ({B_RESULTS[case.matched]}) found for the B -> C comparison",
-                  f"not found in {Path(here).parent / 'c2' / case.name}, {Path(here) / 'c2' / case.name} or C2_RESULTS; "
+                  f"not found in the c2 folder of the same case ({Path(here).parent / 'c2'}/...) or C2_RESULTS; "
                   f"set C2_RESULTS=/path/to/{B_RESULTS[case.matched]}", "WARN")
         return None
     log.info("case B results", f"{f}")

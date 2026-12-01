@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from paul_d28_analytic import lmat, riser_L
-from paul_d28_common import (C0, EXPECTED, R_EFF_FACTOR, ROLES, ZC_A_MEAS, find_file, solver_time_plan)
+from paul_d28_common import C0, EXPECTED, ROLES, find_file, solver_time_plan
 
 TOL = 1e-6                       # m: positions are compared on the 1 um level (the steps carry float noise)
 
@@ -26,7 +26,8 @@ def load_case(here, case_name, log):
     work = case_path.parent
     os.chdir(work)                                   # semba-fdtd runs and writes its outputs here
     inp = json.loads(case_path.read_text())
-    c = SimpleNamespace(case_path=case_path, WORK=work, inp=inp, HERE=here)
+    c = SimpleNamespace(case_path=case_path, WORK=work, inp=inp, HERE=here, name=work.name)
+    log.info("case folder", str(work))
     _geometry(c, log)
     _boundaries_and_probes(c, log)
     _excitation(c, log)
@@ -98,7 +99,7 @@ def _geometry(c, log):
     nz = agg.idx[1][2] - agg.idx[0][2]
     ns = vic.idx[1][1] - agg.idx[1][1]
     log.info("resolution", f"{nz} cells across h and {abs(ns)} across s (tutorial option A: 4; option B, graded: 8). With the "
-                           f"thin-wire model this sets r_eff (about 0.756 r), not an error to be removed by refining")
+                           f"thin-wire model this is a few % in L' and C', not an error to be removed by refining")
 
     def res(term):
         t_ = term["terminations"][0]
@@ -218,19 +219,19 @@ def _time_and_references(c, log):
               "r = 16 mil)", f"h = {c.h * 1e3:g} mm, s = {c.sep * 1e3:g} mm, L = {c.length:g} m, r = {c.radius * 1e3:g} mm, "
               f"x = {c.xends[0] * 1e3:g}..{c.xends[1] * 1e3:g}, y = {c.y[0] * 1e3:g}/{c.y[1] * 1e3:g} mm")
 
-    # the references: the book (nominal radius, ideal terminals) and the thin-wire model of cases A-C
-    c.r_eff_factor = R_EFF_FACTOR
+    # the analytic reference: the PHYSICAL radius only, no fitted r_eff. The risers are part of the model (20 mm of wire at each end), so
+    # their inductance (formula, physical radius) is in series with every terminal. c.book is Paul's own circuit (nominal radius, ideal
+    # terminals, no risers): only the book check uses it.
     c.pts = [(c.y[0], c.h), (c.y[1], c.h)]
-    r_eff = R_EFF_FACTOR * c.radius
     mk = lambda r, Lr: SimpleNamespace(r=r, L=lmat(c.pts, r), Lr=Lr)
-    names = ["book: nominal radius, ideal terminals", f"r_eff = {R_EFF_FACTOR:.4f} r (case A), ideal terminals",
-             f"r_eff = {R_EFF_FACTOR:.4f} r (case A) + riser inductance (primary)"]
-    c.refs_names = names
-    c.refs = {names[0]: mk(c.radius, 0.0), names[1]: mk(r_eff, 0.0), names[2]: mk(r_eff, riser_L(c.riser, r_eff))}
-    c.primary = names[2]
+    c.book = mk(c.radius, 0.0)
+    name = f"physical radius r = {c.radius * 1e3:.4f} mm + riser inductance"
+    c.refs_names = [name]
+    c.refs = {name: mk(c.radius, riser_L(c.riser, c.radius))}
+    c.primary = name
     log.info("input", f"R = {c.R} ohm, h = {c.h * 1e3:g} mm, s = {c.sep * 1e3:g} mm, L = {c.length:g} m, r = {c.radius * 1e3:g} mm, "
                       f"T = {c.T * 1e9:.3f} ns")
     for k, ref in c.refs.items():
         Z = C0 * ref.L
-        log.info("analytic reference", f"{k}: r = {ref.r * 1e3:.4f} mm, Zc11 = {Z[0, 0]:.1f} ohm, Zc12 = {Z[0, 1]:.1f} ohm, "
+        log.info("analytic reference (physical radius)", f"{k}: r = {ref.r * 1e3:.4f} mm, Zc11 = {Z[0, 0]:.1f} ohm, Zc12 = {Z[0, 1]:.1f} ohm, "
                                        f"modes {Z[0, 0] + Z[0, 1]:.1f} / {Z[0, 0] - Z[0, 1]:.1f} ohm, riser {ref.Lr * 1e9:.1f} nH")

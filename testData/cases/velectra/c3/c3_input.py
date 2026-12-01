@@ -152,7 +152,7 @@ def _wall(c, log):
     if G.sum() < 100:                                # not a cylinder in cell intervals
         log.check(False, "cylinder wall found in the PEC cell intervals of the JSON (cut at k = 200)",
                   f"only {int(G.sum())} PEC nodes there. PEC elements: {' | '.join(desc) or 'none'}. "
-                  f"Open c3.fdtd.json and check that the wall sits at y = -400 (j = 4) at x = +-35 and that the shell "
+                  f"Open c3.fdtd.json and check that the wall sits at y = -400 (j = 4 at x = 0, j = 5 at x = +-50) and that the shell "
                   f"is closed; the analytic reference below does not depend on this check", "WARN")
         c.h = (jw - EXPECTED["wall_j"]) * dx           # not read from the file: assume the intended wall at j = 4
         return
@@ -170,11 +170,11 @@ def _wall(c, log):
         js = np.nonzero(G[i, :])[0]
         js = js[js < jw]
         below[name] = int(js.max()) if len(js) else None
-    ok = all(v == EXPECTED["wall_j"] for v in below.values())
+    ok = all(v == EXPECTED["wall_j_wires"] for v in below.values())
     c.h = (jw - below["aggressor"]) * dx if below["aggressor"] is not None else float("nan")
-    log.check(ok, "meshed wall under both wires at j = 4 (y = -400 mm), so h = 35 mm",
+    log.check(ok, "meshed wall under both wires at j = 5 (y = -395 mm; the true circle is at -396.9 mm), so h_mesh = 95 mm",
               f"wall j under aggressor {below['aggressor']}, under victim {below['victim']}; wire j = {jw}; "
-              f"h = {c.h * 1e3:.0f} mm (j = 3 or 5 gives h = 40 or 30 mm: the result would be shifted by the staircase, "
+              f"h = {c.h * 1e3:.0f} mm (another j shifts the result by the staircase, "
               f"not by physics; use the conformal mesher if offered)")
     sealed = _sealed(G, [(i, jw) for i in iw])
     log.check(sealed, "wall is closed: the wire region cannot reach the open x/y faces through free nodes (no leak in the shell)",
@@ -250,7 +250,7 @@ def _time_and_references(c, log):
                  if plan.corrected else f"kept: {n_json} steps = {window_json * 1e9:.4f} ns"), "WARN")
 
     # analytic reference: the PHYSICAL radius only, no fitted r_eff. L = wire pair inside the closed cylinder (case C); L_plane = the
-    # same pair at h = 35 mm over the plane of case B (for the analytic B -> C change, see c3_bc)
+    # same pair at h = 100 mm over the plane of case B (for the analytic B -> C change, see c3_bc)
     R_cyl = EXPECTED["cyl_R"]
     c.refs = {"physical radius": c.radius}
     c.primary = "physical radius"
@@ -277,7 +277,7 @@ def _time_and_references(c, log):
         log.info("terminals vs analytic Zc (physical radius)",
                  f"R = {c.R[0]:g} ohm, Zc = {c.Zc_r:.1f} ohm: mismatched (Gamma = {gam:+.3f} at every end); "
                  f"the line rings and the analytic line has the same echoes")
-    log.check(abs(c.h - EXPECTED["height"]) < 1e-9 and abs(c.length - EXPECTED["length"]) < 1e-9
+    log.check(abs(c.h - EXPECTED["height_mesh"]) < 1e-9 and abs(c.length - EXPECTED["length"]) < 1e-9
               and abs(c.sep - EXPECTED["sep"]) < 1e-9 and abs(c.radius - EXPECTED["radius"]) < 1e-12,
               "geometry as expected (c3_common.EXPECTED)", f"h = {c.h * 1e3:g} mm, s = {c.sep * 1e3:g} mm, L = {c.length:g} m, "
               f"r = {c.radius * 1e3:g} mm", "WARN")
