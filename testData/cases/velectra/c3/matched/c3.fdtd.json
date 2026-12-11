@@ -40,7 +40,7 @@
       "type": "wire"
     },
     {
-      "name": "Terminal349.1ohm",
+      "name": "Terminal349ohm",
       "id": 3,
       "type": "terminal",
       "terminations": [
